@@ -1,5 +1,54 @@
 # hermes-health
 
+**English** | [简体中文](readme-zh.md)
+
+## About this fork
+
+This repository is a fork of
+[tyleramberry/hermes-health](https://github.com/tyleramberry/hermes-health)
+(MIT © Tyler Amberry), created 2026-12-06 and maintained at
+[jaxwang/hermes-health](https://github.com/jaxwang/hermes-health).
+Upstream has not changed since its 1.0.0 release (2026-11-10, two commits in
+total), so this fork carries the feature work for a personal Apple Health
+pipeline: iOS Shortcuts on the phone → this service on a home Mac → SQLite →
+Hermes agent tools.
+
+Install from this fork: `hermes plugins install jaxwang/hermes-health`
+
+### Change 1 — parallel-column payload format (`<metric>_times` + `<metric>_values`)
+
+**What changed.** The `/ingest` endpoint now also accepts, for any metric, two
+newline-joined columns instead of per-sample rows: a `heart_rate_times` field
+holding every sample's start date and a `heart_rate_values` field holding every
+value. The server zips the two columns back into per-sample rows, position by
+position. The original `StartDate | Value` row format is untouched — both shapes
+are accepted on the same endpoint.
+
+**Why.** On iOS, the only way to turn Health samples into rows is Shortcuts'
+"Repeat with Each" loop, and that loop is brutally slow: every iteration
+re-dispatches the whole loop body and rebuilds the combined text. Sparse metrics
+survive it; dense metrics do not. The Apple Watch samples heart rate roughly
+every 5 seconds during sustained effort, so a 3-day window carries 1,000–3,700+
+heart-rate samples, and the loop then runs for 10+ minutes — or iOS kills the
+shortcut outright. (The server itself is never the bottleneck: a 1,451-row
+delivery stores in milliseconds.) Parallel columns let the shortcut insert the
+health-data variable twice — once for all start dates, once for all values —
+with **no loop at all**: the whole sync drops from "minutes or a freeze" to
+seconds.
+
+**Use case.** Any high-frequency metric pushed from Shortcuts (heart rate
+today; any dense sample type tomorrow). Low-density metrics — steps, sleep,
+daily quantities — keep using the original row format.
+
+**Safety semantics.** Column-length mismatch, or one column present without its
+counterpart, rejects that metric with an error entry in the receipt — no partial
+data lands. Blank columns are a no-op. Covered by 4 new unit tests; the full
+suite is 111 tests, all passing.
+
+---
+
+# hermes-health
+
 Apple Health data for AI agents. Your phone pushes; your agent can read it.
 
 HealthKit is device-local: nothing on a Mac, server, or cloud can pull it. So the
