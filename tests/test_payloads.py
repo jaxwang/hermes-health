@@ -181,5 +181,40 @@ class RobustnessTests(unittest.TestCase):
         self.assertEqual(metrics.resolve(batch.samples[0].metric).key, "steps")
 
 
+class ParallelColumnTests(unittest.TestCase):
+    """<base>_times + <base>_values zipped server-side (dense-metric delivery)."""
+
+    def test_two_columns_zip_into_samples(self):
+        batch = payloads.parse_json_text(
+            json.dumps({
+                "heart_rate_times": "2026-12-05T14:30:00+08:00\n2026-12-05T14:35:00+08:00",
+                "heart_rate_values": "132\n141",
+            })
+        )
+        hr = [s for s in batch.samples if s.metric == "heart_rate"]
+        self.assertEqual([s.value for s in hr], [132.0, 141.0])
+        self.assertEqual(hr[0].offset_s, 8 * 3600)
+        self.assertEqual(batch.errors, [])
+
+    def test_length_mismatch_rejects_delivery(self):
+        batch = payloads.parse_json_text(
+            json.dumps({
+                "heart_rate_times": "2026-12-05T14:30:00+08:00",
+                "heart_rate_values": "132\n141",
+            })
+        )
+        self.assertEqual([s for s in batch.samples if s.metric == "heart_rate"], [])
+        self.assertTrue(any("mismatch" in e for e in batch.errors))
+
+    def test_incomplete_pair_reports_error(self):
+        batch = payloads.parse_json_text(json.dumps({"heart_rate_times": "2026-12-05T14:30:00+08:00"}))
+        self.assertTrue(any("incomplete" in e for e in batch.errors))
+
+    def test_blank_columns_are_noop(self):
+        batch = payloads.parse_json_text(json.dumps({"heart_rate_times": "", "heart_rate_values": ""}))
+        self.assertEqual([s for s in batch.samples if s.metric == "heart_rate"], [])
+        self.assertEqual(batch.errors, [])
+
+
 if __name__ == "__main__":
     unittest.main()

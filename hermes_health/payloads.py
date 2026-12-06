@@ -518,6 +518,36 @@ def parse_payload(payload: Any, *, source: str = "") -> Batch:
             if isinstance(entry, dict):
                 _workout_from_dict(entry, src, batch)
 
+    # Parallel-column delivery (Shortcuts): a dense metric sent as two
+    # newline-joined columns, "<base>_times" + "<base>_values", is zipped back
+    # into per-sample rows here. The phone inserts the health-data variable
+    # twice (start date, then value) instead of running a slow per-sample
+    # Repeat loop — worth it for heart-rate-sized deliveries.
+    paired: Dict[str, Dict[str, Any]] = {}
+    for key in list(body):
+        for suffix in ("_times", "_values"):
+            if key.endswith(suffix) and len(key) > len(suffix) and key not in _RESERVED:
+                paired.setdefault(key[: -len(suffix)], {})[suffix] = body.pop(key)
+    for base, cols in sorted(paired.items()):
+        times_raw, values_raw = cols.get("_times"), cols.get("_values")
+        if times_raw is None or values_raw is None:
+            batch.errors.append(f"{base}: paired column incomplete (need <base>_times + <base>_values)")
+            continue
+        times = [ln.strip() for ln in str(times_raw).splitlines() if ln.strip()]
+        values = [ln.strip() for ln in str(values_raw).splitlines() if ln.strip()]
+        if len(times) != len(values):
+            batch.errors.append(
+                f"{base}: column length mismatch (times={len(times)}, values={len(values)}); delivery rejected"
+            )
+            continue
+        for t, v in zip(times, values):
+            stamp = parse_ts(t)
+            val = parse_value(v)
+            if stamp is None or val is None:
+                batch.errors.append(f"{base}: cannot read pair {t!r} / {v!r}")
+                continue
+            batch.samples.append(Sample(base, stamp[0], val, source=src, offset_s=stamp[1]))
+
     # Shortcuts: every other top-level key is a metric, a sleep block, or metadata.
     for key, value in body.items():
         if key in ("metrics", "daily", "meta", "workouts", "workout"):
