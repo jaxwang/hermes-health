@@ -101,6 +101,16 @@ _TABLE: Tuple[Metric, ...] = (
     Metric("body_fat_percentage", "Body fat", "%", LAST, _slugs("bodyfatpercentage", "bodyfat"), False),
     Metric("body_mass_index", "BMI", "count", LAST, _slugs("bodymassindex", "bmi"), None),
     Metric("lean_body_mass", "Lean body mass", "lb", LAST, _slugs("leanbodymass", "leanmass"), None),
+    # Body-composition panel from Xiaomi scale report photos (written by
+    # sync_body_comp.py; the iPhone Shortcut push carries only body_weight and
+    # body_fat_percentage, so these five are additions, never duplicates).
+    Metric("fat_mass", "Fat mass", "kg", LAST, _slugs("bodyfatmass", "fatmasskg"), False),
+    Metric("visceral_fat", "Visceral fat level", "level", LAST,
+           _slugs("visceralfatlevel", "visceralfatrating"), False),
+    Metric("body_water", "Body water", "kg", LAST, _slugs("totalbodywater", "bodywatermass"), None),
+    Metric("protein_mass", "Protein mass", "kg", LAST, _slugs("proteinmass", "bodyprotein"), None),
+    Metric("asmi", "Skeletal muscle index", "kg/m²", LAST,
+           _slugs("asmi", "skeletal_muscle_index"), True),
     Metric("waist_circumference", "Waist circumference", "in", LAST, _slugs("waistcircumference", "waist"), False),
     Metric("height", "Height", "ft", LAST, _slugs("height"), None),
     Metric("walking_steadiness", "Walking steadiness", "%", LAST,
